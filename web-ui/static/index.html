@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MCP OAuth Passthrough Demo</title>
+    <style>
+        :root {
+            --bg: #0d1117;
+            --surface: #161b22;
+            --border: #30363d;
+            --text: #e6edf3;
+            --text-muted: #8b949e;
+            --accent: #58a6ff;
+            --green: #3fb950;
+            --red: #f85149;
+            --orange: #d29922;
+            --purple: #bc8cff;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            line-height: 1.6;
+            padding: 0;
+        }
+
+        /* Header */
+        .header {
+            background: var(--surface);
+            border-bottom: 1px solid var(--border);
+            padding: 24px 40px;
+        }
+        .header h1 {
+            font-size: 24px;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+        .header h1 .icon { font-size: 28px; }
+        .header p {
+            color: var(--text-muted);
+            margin-top: 4px;
+            font-size: 14px;
+        }
+
+        /* Main layout */
+        .main { max-width: 1200px; margin: 0 auto; padding: 32px 40px; }
+
+        /* Run All button */
+        .run-all-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 24px;
+        }
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 10px 20px;
+            border-radius: 6px;
+            border: 1px solid var(--border);
+            background: var(--surface);
+            color: var(--text);
+            font-size: 14px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+        .btn:hover { border-color: var(--accent); color: var(--accent); }
+        .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+        .btn-primary {
+            background: #238636;
+            border-color: #238636;
+            color: #fff;
+        }
+        .btn-primary:hover { background: #2ea043; border-color: #2ea043; color: #fff; }
+        .btn-sm { padding: 6px 12px; font-size: 13px; }
+
+        /* Server cards grid */
+        .cards {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+            gap: 16px;
+            margin-bottom: 32px;
+        }
+        .card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 20px;
+            transition: border-color 0.2s;
+        }
+        .card.success { border-color: var(--green); }
+        .card.failure { border-color: var(--red); }
+        .card.running { border-color: var(--orange); }
+
+        .card-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 8px;
+        }
+        .card-title {
+            font-size: 16px;
+            font-weight: 600;
+        }
+        .badge {
+            font-size: 11px;
+            padding: 2px 8px;
+            border-radius: 12px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+        .badge-none { background: #1f6feb33; color: var(--accent); }
+        .badge-apikey { background: #bc8cff22; color: var(--purple); }
+        .badge-oauth { background: #f8514933; color: var(--red); }
+        .badge-fixed { background: #3fb95033; color: var(--green); }
+
+        .card-desc {
+            font-size: 13px;
+            color: var(--text-muted);
+            margin-bottom: 12px;
+            min-height: 36px;
+        }
+        .card-url {
+            font-size: 11px;
+            color: var(--text-muted);
+            font-family: 'SFMono-Regular', Consolas, monospace;
+            word-break: break-all;
+            margin-bottom: 12px;
+            padding: 6px 8px;
+            background: var(--bg);
+            border-radius: 4px;
+        }
+        .card-result {
+            min-height: 48px;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+        .result-status {
+            font-size: 14px;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .result-status.ok { color: var(--green); }
+        .result-status.fail { color: var(--red); }
+        .result-status.waiting { color: var(--text-muted); }
+        .result-tools {
+            font-size: 13px;
+            color: var(--text-muted);
+        }
+        .tool-chip {
+            display: inline-block;
+            font-size: 11px;
+            background: var(--bg);
+            border: 1px solid var(--border);
+            padding: 2px 8px;
+            border-radius: 4px;
+            margin: 2px 2px;
+            font-family: monospace;
+        }
+
+        /* Comparison table */
+        .comparison {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            overflow: hidden;
+            margin-bottom: 32px;
+        }
+        .comparison-header {
+            padding: 16px 20px;
+            border-bottom: 1px solid var(--border);
+            font-size: 16px;
+            font-weight: 600;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+        th {
+            text-align: left;
+            padding: 12px 20px;
+            font-size: 12px;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            border-bottom: 1px solid var(--border);
+        }
+        td {
+            padding: 12px 20px;
+            font-size: 14px;
+            border-bottom: 1px solid var(--border);
+        }
+        tr:last-child td { border-bottom: none; }
+        .status-dot {
+            display: inline-block;
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            margin-right: 8px;
+        }
+        .status-dot.green { background: var(--green); }
+        .status-dot.red { background: var(--red); }
+        .status-dot.gray { background: var(--text-muted); }
+
+        /* Steps detail */
+        .detail-panel {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            margin-bottom: 32px;
+        }
+        .detail-header {
+            padding: 16px 20px;
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+        .detail-header h3 { font-size: 16px; font-weight: 600; }
+        .detail-body { padding: 16px 20px; }
+        .step {
+            margin-bottom: 16px;
+            padding: 12px;
+            background: var(--bg);
+            border-radius: 6px;
+            border-left: 3px solid var(--border);
+        }
+        .step.step-ok { border-left-color: var(--green); }
+        .step.step-fail { border-left-color: var(--red); }
+        .step-title {
+            font-size: 13px;
+            font-weight: 600;
+            margin-bottom: 4px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .step-title code {
+            font-size: 12px;
+            color: var(--accent);
+        }
+        .step-json {
+            font-size: 12px;
+            color: var(--text-muted);
+            font-family: 'SFMono-Regular', Consolas, monospace;
+            white-space: pre-wrap;
+            max-height: 200px;
+            overflow-y: auto;
+            margin-top: 8px;
+        }
+
+        /* Spinner */
+        .spinner {
+            display: inline-block;
+            width: 16px;
+            height: 16px;
+            border: 2px solid var(--border);
+            border-top-color: var(--accent);
+            border-radius: 50%;
+            animation: spin 0.6s linear infinite;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        /* Architecture info */
+        .info-box {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 20px;
+            margin-bottom: 32px;
+        }
+        .info-box h3 {
+            font-size: 16px;
+            font-weight: 600;
+            margin-bottom: 12px;
+        }
+        .info-box pre {
+            font-size: 12px;
+            color: var(--text-muted);
+            line-height: 1.5;
+            overflow-x: auto;
+        }
+
+        /* Responsive */
+        @media (max-width: 768px) {
+            .header, .main { padding-left: 16px; padding-right: 16px; }
+            .cards { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="header">
+    <h1><span class="icon">🔐</span> MCP OAuth Passthrough Demo</h1>
+    <p>Demonstrates why OAuth passthrough causes empty tools list in Foundry agents — and the fix</p>
+</div>
+
+<div class="main">
+
+    <!-- Architecture info -->
+    <div class="info-box">
+        <h3>The Problem</h3>
+        <pre>
+Foundry calls tools/list at agent initialization — before any user session exists.
+With OAuth passthrough enabled, the MCP server requires a Bearer token on ALL requests.
+No user token at init time → 401 Unauthorized → Foundry indexes 0 tools → agent is broken.
+
+The Fix: Allow discovery methods (initialize, tools/list) without auth.
+         Require OAuth only for execution methods (tools/call).
+        </pre>
+    </div>
+
+    <!-- Run All -->
+    <div class="run-all-bar">
+        <h2>MCP Servers</h2>
+        <button id="btn-run-all" class="btn btn-primary" onclick="testAll()">
+            ▶ Run All Tests
+        </button>
+    </div>
+
+    <!-- Server cards -->
+    <div class="cards" id="server-cards"></div>
+
+    <!-- Comparison table -->
+    <div class="comparison" id="comparison-section" style="display:none;">
+        <div class="comparison-header">Comparison Table</div>
+        <table>
+            <thead>
+                <tr>
+                    <th>Server</th>
+                    <th>Auth Mode</th>
+                    <th>Initialize</th>
+                    <th>tools/list</th>
+                    <th>Tools Found</th>
+                    <th>Verdict</th>
+                </tr>
+            </thead>
+            <tbody id="comparison-body"></tbody>
+        </table>
+    </div>
+
+    <!-- Detail panel -->
+    <div class="detail-panel" id="detail-panel" style="display:none;">
+        <div class="detail-header">
+            <h3 id="detail-title">Request Details</h3>
+            <button class="btn btn-sm" onclick="hideDetail()">✕ Close</button>
+        </div>
+        <div class="detail-body" id="detail-body"></div>
+    </div>
+
+</div>
+
+<script>
+const API = '';
+let servers = {};
+let testResults = {};
+
+// ── Load servers ──────────────────────────────────────────
+async function loadServers() {
+    const resp = await fetch(`${API}/api/servers`);
+    servers = await resp.json();
+    renderCards();
+}
+
+function badgeClass(mode) {
+    if (mode === 'none') return 'badge-none';
+    if (mode === 'apikey') return 'badge-apikey';
+    if (mode === 'oauth') return 'badge-oauth';
+    if (mode === 'oauth_fixed') return 'badge-fixed';
+    return '';
+}
+
+function renderCards() {
+    const container = document.getElementById('server-cards');
+    container.innerHTML = '';
+    for (const [key, srv] of Object.entries(servers)) {
+        const result = testResults[key];
+        let stateClass = '';
+        if (result) stateClass = result.success ? 'success' : 'failure';
+
+        const card = document.createElement('div');
+        card.className = `card ${stateClass}`;
+        card.id = `card-${key}`;
+        card.innerHTML = `
+            <div class="card-header">
+                <span class="card-title">${srv.label}</span>
+                <span class="badge ${badgeClass(srv.auth_mode)}">${srv.auth_mode}</span>
+            </div>
+            <div class="card-desc">${srv.description}</div>
+            <div class="card-url">${srv.url}</div>
+            <div class="card-result" id="result-${key}">
+                ${result ? renderResult(key, result) : '<span class="result-status waiting">— Not tested yet</span>'}
+            </div>
+            <div style="margin-top:12px;display:flex;gap:8px;">
+                <button class="btn btn-sm" onclick="testOne('${key}')">▶ Test</button>
+                ${result && result.steps ? `<button class="btn btn-sm" onclick="showDetail('${key}')">🔍 Details</button>` : ''}
+            </div>
+        `;
+        container.appendChild(card);
+    }
+}
+
+function renderResult(key, result) {
+    if (!result) return '<span class="result-status waiting">— Not tested yet</span>';
+
+    let html = '';
+    if (result.success) {
+        html += `<span class="result-status ok">✓ ${result.tools_count || result.tools?.length || 0} tools discovered</span>`;
+        const tools = result.tools || [];
+        if (tools.length > 0) {
+            html += '<div class="result-tools">';
+            tools.forEach(t => {
+                html += `<span class="tool-chip">${t.name}</span>`;
+            });
+            html += '</div>';
+        }
+    } else {
+        const initStatus = result.init_status || (result.steps?.[0]?.status);
+        if (initStatus === 401) {
+            html += `<span class="result-status fail">✕ HTTP 401 — Bearer token required</span>`;
+            html += `<span class="result-tools">Server rejected initialize — no tools discovered. This is the bug.</span>`;
+        } else {
+            html += `<span class="result-status fail">✕ Failed (HTTP ${initStatus || '?'})</span>`;
+        }
+    }
+    return html;
+}
+
+// ── Test one server ───────────────────────────────────────
+async function testOne(key) {
+    const card = document.getElementById(`card-${key}`);
+    const resultEl = document.getElementById(`result-${key}`);
+    card.className = 'card running';
+    resultEl.innerHTML = '<span class="result-status waiting"><span class="spinner"></span> Testing...</span>';
+
+    try {
+        const resp = await fetch(`${API}/api/test/${key}`, { method: 'POST' });
+        const data = await resp.json();
+        testResults[key] = data;
+    } catch (e) {
+        testResults[key] = { success: false, tools: [], steps: [{ step: 'error', status: 0, response: { error: e.message } }] };
+    }
+
+    renderCards();
+    updateComparison();
+}
+
+// ── Test all servers ──────────────────────────────────────
+async function testAll() {
+    const btn = document.getElementById('btn-run-all');
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner"></span> Testing all...';
+
+    // Mark all cards as running
+    for (const key of Object.keys(servers)) {
+        const card = document.getElementById(`card-${key}`);
+        const resultEl = document.getElementById(`result-${key}`);
+        if (card) card.className = 'card running';
+        if (resultEl) resultEl.innerHTML = '<span class="result-status waiting"><span class="spinner"></span> Testing...</span>';
+    }
+
+    try {
+        const resp = await fetch(`${API}/api/test-all`, { method: 'POST' });
+        const data = await resp.json();
+        for (const [key, result] of Object.entries(data)) {
+            testResults[key] = result;
+        }
+    } catch (e) {
+        console.error('Test all failed:', e);
+    }
+
+    renderCards();
+    updateComparison();
+
+    btn.disabled = false;
+    btn.innerHTML = '▶ Run All Tests';
+}
+
+// ── Comparison table ──────────────────────────────────────
+function updateComparison() {
+    const keys = Object.keys(testResults);
+    if (keys.length === 0) return;
+
+    const section = document.getElementById('comparison-section');
+    section.style.display = '';
+    const tbody = document.getElementById('comparison-body');
+    tbody.innerHTML = '';
+
+    const order = ['no-auth', 'apikey', 'oauth-bug', 'oauth-fixed'];
+    for (const key of order) {
+        const srv = servers[key];
+        const r = testResults[key];
+        if (!srv || !r) continue;
+
+        const initOk = r.init_status === 200 || r.success;
+        const toolsCount = r.tools_count ?? r.tools?.length ?? 0;
+        const isBug = key === 'oauth-bug' && !r.success;
+        const isFix = key === 'oauth-fixed' && r.success;
+
+        let verdict = '';
+        if (isBug) verdict = '<span style="color:var(--red);font-weight:600;">⚠ BUG — Empty tools list</span>';
+        else if (isFix) verdict = '<span style="color:var(--green);font-weight:600;">✓ FIX — Discovery works</span>';
+        else if (r.success) verdict = '<span style="color:var(--green);">✓ OK</span>';
+        else verdict = '<span style="color:var(--red);">✕ Failed</span>';
+
+        tbody.innerHTML += `
+            <tr>
+                <td><strong>${srv.label}</strong></td>
+                <td><span class="badge ${badgeClass(srv.auth_mode)}">${srv.auth_mode}</span></td>
+                <td><span class="status-dot ${initOk ? 'green' : 'red'}"></span>${initOk ? 'HTTP 200' : 'HTTP ' + (r.init_status || '?')}</td>
+                <td>${initOk ? toolsCount + ' tools' : '—'}</td>
+                <td>${toolsCount > 0 ? r.tools.map(t => `<span class="tool-chip">${t.name}</span>`).join('') : '<span style="color:var(--text-muted);">none</span>'}</td>
+                <td>${verdict}</td>
+            </tr>
+        `;
+    }
+}
+
+// ── Detail panel ──────────────────────────────────────────
+function showDetail(key) {
+    const result = testResults[key];
+    if (!result) return;
+
+    const panel = document.getElementById('detail-panel');
+    const title = document.getElementById('detail-title');
+    const body = document.getElementById('detail-body');
+
+    title.textContent = `Request Details — ${servers[key]?.label || key}`;
+    panel.style.display = '';
+
+    const steps = result.steps || [];
+    body.innerHTML = '';
+    if (steps.length === 0) {
+        // From test-all (no steps array), show summary
+        body.innerHTML = `<pre class="step-json">${JSON.stringify(result, null, 2)}</pre>`;
+        return;
+    }
+
+    for (const step of steps) {
+        const ok = step.status >= 200 && step.status < 300;
+        const div = document.createElement('div');
+        div.className = `step ${ok ? 'step-ok' : 'step-fail'}`;
+        div.innerHTML = `
+            <div class="step-title">
+                <span>${ok ? '✓' : '✕'}</span>
+                <code>${step.step}</code>
+                <span style="color:var(--text-muted);font-size:12px;">HTTP ${step.status}</span>
+            </div>
+            <div class="step-json">${JSON.stringify(step.response, null, 2)}</div>
+        `;
+        body.appendChild(div);
+    }
+
+    panel.scrollIntoView({ behavior: 'smooth' });
+}
+
+function hideDetail() {
+    document.getElementById('detail-panel').style.display = 'none';
+}
+
+// ── Init ──────────────────────────────────────────────────
+loadServers();
+</script>
+
+</body>
+</html>

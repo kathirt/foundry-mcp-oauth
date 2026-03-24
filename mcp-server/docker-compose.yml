@@ -1,0 +1,67 @@
+# MCP OAuth Passthrough Demo — Docker Compose
+#
+# Runs 4 instances of the MCP server, one per auth mode, on different ports:
+#   :8081 — no auth
+#   :8082 — API key auth
+#   :8083 — OAuth strict   (REPRODUCES THE BUG)
+#   :8084 — OAuth fixed    (THE SOLUTION)
+
+services:
+  # ── No Auth ──────────────────────────────────────────────
+  mcp-no-auth:
+    build: .
+    ports:
+      - "8081:8080"
+    environment:
+      AUTH_MODE: "none"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8080/health')"]
+      interval: 10s
+      retries: 3
+
+  # ── API Key Auth ─────────────────────────────────────────
+  mcp-apikey:
+    build: .
+    ports:
+      - "8082:8080"
+    environment:
+      AUTH_MODE: "apikey"
+      API_KEY: "demo-api-key-12345"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8080/health')"]
+      interval: 10s
+      retries: 3
+
+  # ── OAuth Strict (THE BUG) ───────────────────────────────
+  # This instance requires JWT on ALL requests including tools/list.
+  # When Foundry calls tools/list at agent init (no user token), it gets 401 → empty tools.
+  mcp-oauth-bug:
+    build: .
+    ports:
+      - "8083:8080"
+    environment:
+      AUTH_MODE: "oauth"
+      OAUTH_TENANT_ID: "${OAUTH_TENANT_ID:-common}"
+      OAUTH_CLIENT_ID: "${OAUTH_CLIENT_ID:-not-set}"
+      OAUTH_AUDIENCE: "${OAUTH_AUDIENCE:-${OAUTH_CLIENT_ID:-not-set}}"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8080/health')"]
+      interval: 10s
+      retries: 3
+
+  # ── OAuth Fixed (THE SOLUTION) ───────────────────────────
+  # tools/list and initialize pass through without auth.
+  # tools/call requires a valid JWT Bearer token.
+  mcp-oauth-fixed:
+    build: .
+    ports:
+      - "8084:8080"
+    environment:
+      AUTH_MODE: "oauth_fixed"
+      OAUTH_TENANT_ID: "${OAUTH_TENANT_ID:-common}"
+      OAUTH_CLIENT_ID: "${OAUTH_CLIENT_ID:-not-set}"
+      OAUTH_AUDIENCE: "${OAUTH_AUDIENCE:-${OAUTH_CLIENT_ID:-not-set}}"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8080/health')"]
+      interval: 10s
+      retries: 3
