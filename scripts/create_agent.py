@@ -55,6 +55,8 @@ MCP_URLS = {
 }
 
 API_KEY = os.environ.get("API_KEY", "demo-api-key-12345")
+OAUTH_CLIENT_ID = os.environ.get("OAUTH_CLIENT_ID", "65b6e0c9-acf6-42d3-b42e-ae62e35051ca")
+OAUTH_TENANT_ID = os.environ.get("OAUTH_TENANT_ID", "16b3c013-d300-468d-ac64-7eda0820b6d3")
 
 
 def create_agent(auth_mode: str):
@@ -77,6 +79,16 @@ def create_agent(auth_mode: str):
     # For apikey mode, pass key via headers
     if auth_mode == "apikey":
         mcp_tool_kwargs["headers"] = {"x-api-key": API_KEY}
+
+    # For oauth modes, use a Foundry connection for OAuth token acquisition.
+    # The connection must be pre-created with OAuth2 credentials (see create_connection.json).
+    if auth_mode in ("oauth", "oauth_fixed"):
+        connection_id = os.environ.get("FOUNDRY_MCP_CONNECTION_ID", "")
+        if connection_id:
+            mcp_tool_kwargs["project_connection_id"] = connection_id
+            print(f"  OAuth connection: {connection_id}")
+        else:
+            print("  WARNING: No FOUNDRY_MCP_CONNECTION_ID set — agent will fail on tools/call")
 
     # ── Create prompt agent ──────────────────────────────────
     print(f"\nCreating Foundry prompt agent: {agent_name}")
