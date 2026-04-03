@@ -20,6 +20,25 @@ from jose import JWTError, jwt
 logger = logging.getLogger("mcp-auth")
 
 # ---------------------------------------------------------------------------
+# Per-request user claims — stored on the ASGI scope dict by the auth
+# middleware, read by tools via  ctx.request_context.request.scope.
+# This approach works reliably because the MCP SDK threads the Starlette
+# Request (which wraps the ASGI scope) all the way to the tool's Context.
+# ---------------------------------------------------------------------------
+_SCOPE_CLAIMS_KEY = "user_claims"
+
+
+def get_claims_from_scope(scope: dict) -> dict:
+    """Read user claims attached to an ASGI scope by the auth middleware."""
+    return scope.get(_SCOPE_CLAIMS_KEY, {})
+
+
+def get_tenant_id_from_scope(scope: dict) -> Optional[str]:
+    """Read tenant_id from an ASGI scope's user claims."""
+    return get_claims_from_scope(scope).get("tid")
+
+
+# ---------------------------------------------------------------------------
 # JWKS cache (fetched once from Entra ID, refreshed every 24h)
 # ---------------------------------------------------------------------------
 _jwks_cache: Optional[dict] = None
@@ -181,11 +200,12 @@ def auth_asgi_middleware(app):
                 return
             token = auth_header[7:]
             try:
-                await _validate_bearer_token(token)
+                claims = await _validate_bearer_token(token)
             except ValueError as exc:
                 logger.warning("OAuth strict: token invalid — %s", exc)
                 await _send_json_error(send, str(exc))
                 return
+            scope[_SCOPE_CLAIMS_KEY] = claims
             await app(scope, receive, send)
             return
 
@@ -232,9 +252,15 @@ def auth_asgi_middleware(app):
                 demo_token = os.environ.get("DEMO_BEARER_TOKEN", "")
                 if demo_token and token == demo_token:
                     logger.info("OAuth fixed: demo token accepted for %s", mcp_method)
+                    claims = {
+                        "tid": os.environ.get("DEMO_TENANT_ID", "demo-tenant"),
+                        "oid": "demo-user",
+                        "preferred_username": "demo@example.com",
+                        "name": "Demo User",
+                    }
                 else:
                     try:
-                        await _validate_bearer_token(token)
+                        claims = await _validate_bearer_token(token)
                     except ValueError as exc:
                         logger.warning("OAuth fixed: token invalid for %s — %s", mcp_method, exc)
                         await _send_json_error(send, str(exc))
@@ -250,6 +276,7 @@ def auth_asgi_middleware(app):
                         return {"type": "http.request", "body": body, "more_body": False}
                     return await receive()
 
+                scope[_SCOPE_CLAIMS_KEY] = claims
                 await app(scope, replay_receive_exec, send)
                 return
 

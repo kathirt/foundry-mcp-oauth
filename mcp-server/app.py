@@ -12,11 +12,11 @@ import json
 import logging
 import os
 
-from mcp.server.fastmcp import FastMCP
+from mcp.server.fastmcp import Context, FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
 
 from auth import auth_asgi_middleware
-from tools import add_todo, get_weather, list_todos
+from tools import add_todo, get_weather, list_todos, whoami
 
 logging.basicConfig(
     level=logging.INFO,
@@ -43,6 +43,8 @@ mcp = FastMCP(
 
 
 # Register tools with the MCP server
+# Tools that need tenant context accept ctx: Context — FastMCP auto-injects it.
+# The ctx is NOT exposed as a tool parameter to the LLM; FastMCP strips it.
 @mcp.tool()
 def tool_get_weather(city: str) -> dict:
     """Get current weather for a city. Returns temperature, condition, and humidity."""
@@ -50,15 +52,21 @@ def tool_get_weather(city: str) -> dict:
 
 
 @mcp.tool()
-def tool_list_todos() -> list[dict]:
+def tool_list_todos(ctx: Context) -> list[dict]:
     """List all todo items with their id, text, and completion status."""
-    return list_todos()
+    return list_todos(ctx)
 
 
 @mcp.tool()
-def tool_add_todo(text: str) -> dict:
+def tool_add_todo(text: str, ctx: Context) -> dict:
     """Add a new todo item. Returns the created item with its assigned id."""
-    return add_todo(text)
+    return add_todo(text, ctx)
+
+
+@mcp.tool()
+def tool_whoami(ctx: Context) -> dict:
+    """Show the current authenticated user's identity (tenant_id, user_id, username). Useful for verifying OAuth context."""
+    return whoami(ctx)
 
 
 # ---------------------------------------------------------------------------
